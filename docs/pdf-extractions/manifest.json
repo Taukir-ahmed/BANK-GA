@@ -28,6 +28,13 @@
     "extraction": "docs/pdf-extractions/may-2026.md"
   },
   {
+    "month": "November 2026",
+    "file": "pdfs/Smar697d8050bf3a00cc48f2992et Points PDF (November 2026).pdf",
+    "pages": 158,
+    "sha256": "4329b3e8be1fb624e9cf11ede0bdec6bd7064d667068bdc3308d5ee022e8d9d1",
+    "extraction": "docs/pdf-extractions/november-2026.md"
+  },
+  {
     "month": "October 2026",
     "file": "pdfs/Smar697d8050bf3a00cc48f2992et Points PDF (October 2026).pdf",
     "pages": 149,

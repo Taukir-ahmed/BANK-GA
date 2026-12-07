@@ -58,10 +58,10 @@ question numbers stable while the weekly set is in use.
 numeric `baseId` and `order` fields to preserve sheet labels and ordering.
 Curate `mustKnow` inline instead of reusing weekly question-number references.
 
-September and October 2026 use the monthly Smart Points sources: **175 questions across
+September, October and November 2026 use the monthly Smart Points sources: **175 questions across
 four sheets** each (44, 44, 44 and 43), matching the size of the other monthly sets.
-Answer notes cite PDF pages and news-item numbers. See [September source and coverage](docs/september-2026-source.md)
-and [October source and coverage](docs/october-2026-source.md).
+Answer notes cite PDF pages and news-item numbers. See [September source and coverage](docs/september-2026-source.md),
+[October source and coverage](docs/october-2026-source.md) and [November source and coverage](docs/november-2026-source.md).
 
 Sheet file shape:
 
