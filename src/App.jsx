@@ -27,6 +27,7 @@ function fmtTime(s) {
 
 function sheetEyebrow(sheet) {
   if (sheet.isMock) return "Bank mains · General / Financial Awareness";
+  if (sheet.eyebrow) return sheet.eyebrow;
   if (sheet.isMonthlyStatic) return `Monthly static · ${sheet.month}`;
   if (sheet.id === "mix") return "Cross-month";
   if (sheet.id === "starred") return "Every month";
@@ -230,9 +231,10 @@ function Home({ results, onPick, onReview }) {
                 return (
                   <div className="sheet-card" key={s.id}>
                     <div className="sheet-card__no">
-                      {s.isMonthlyStatic
-                        ? "Monthly static"
-                        : `Sheet ${String(s.baseId ?? s.id).padStart(2, "0")}`}
+                      {s.badge ??
+                        (s.isMonthlyStatic
+                          ? "Monthly static"
+                          : `Sheet ${String(s.baseId ?? s.id).padStart(2, "0")}`)}
                     </div>
                     <h3 className="sheet-card__name">{s.subtitle}</h3>
                     <p className="sheet-card__desc">
@@ -243,9 +245,10 @@ function Home({ results, onPick, onReview }) {
                       }{" "}
                       two-statement · <span className="star-count">★ {starCount} must-know</span>
                     </p>
-                    {s.isMonthlyStatic && (
+                    {(s.cardNote || s.isMonthlyStatic) && (
                       <p className="sheet-card__desc">
-                        Each question links to this month's news. See the connection after answering.
+                        {s.cardNote ??
+                          "Each question links to this month's news. See the connection after answering."}
                       </p>
                     )}
                     <div className="btn-row">
