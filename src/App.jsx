@@ -135,16 +135,98 @@ export default function App() {
 /* ---------------- home ---------------- */
 
 function Home({ results, onPick, onReview }) {
-  const months = groupByMonth(sheets);
-  const totalQ = sheets.reduce((n, s) => n + s.questions.length, 0);
-  const starredQ = sheets.reduce(
+  const sprintSheets = sheets.filter((s) => s.isSprint);
+  const regularSheets = sheets.filter((s) => !s.isSprint);
+  const months = groupByMonth(regularSheets);
+  const totalQ = regularSheets.reduce((n, s) => n + s.questions.length, 0);
+  const starredQ = regularSheets.reduce(
     (n, s) => n + s.questions.filter((q) => q.mustKnow).length,
     0
   );
+  const sprintTotalQ = sprintSheets.reduce((n, s) => n + s.questions.length, 0);
+  const sprintStarQ = sprintSheets.reduce(
+    (n, s) => n + s.questions.filter((q) => q.mustKnow).length,
+    0
+  );
+  const sprintDone = sprintSheets.filter((s) => results[s.id]).length;
+  const sprintScored = sprintSheets.filter((s) => results[s.id]);
+  const sprintAvg = sprintScored.length
+    ? Math.round(
+        (sprintScored.reduce(
+          (n, s) => n + results[s.id].score / results[s.id].total,
+          0
+        ) /
+          sprintScored.length) *
+          100
+      )
+    : null;
   const mixResult = results["mix"];
 
   return (
     <>
+      {sprintSheets.length > 0 && (
+        <section
+          className="sprint-section"
+          aria-label="IBPS Clerk Mains 7-day high-probability sprint"
+        >
+          <div className="month__band">
+            <h2 className="month__name">IBPS Clerk Mains · 7-Day Sprint</h2>
+            <span className="month__stat">
+              {sprintDone}/{sprintSheets.length} days done · {sprintTotalQ} Qs
+              {sprintAvg !== null && ` · ${sprintAvg}% average`}
+            </span>
+          </div>
+          <p className="sheet-card__desc" style={{ marginBottom: 16 }}>
+            Filtered from Aug–Dec 2026 ({sprintTotalQ} unique Qs, 50/day) weighted to
+            IBPS Clerk Mains 2025 &amp; 2026 SBI/IBPS mains trends — targeting 20+ safe
+            marks. Use <b>Only ★ must-know ({sprintStarQ} Qs)</b> on the final evening
+            for rapid revision.
+          </p>
+          <div className="sheet-grid">
+            {sprintSheets.map((s) => {
+              const r = results[s.id];
+              const starCount = s.questions.filter((q) => q.mustKnow).length;
+              return (
+                <div className="sheet-card sprint-card" key={s.id}>
+                  <div className="sheet-card__no">{s.badge}</div>
+                  <h3 className="sheet-card__name">{s.subtitle}</h3>
+                  <p className="sheet-card__desc">
+                    {s.questions.length} questions ·{" "}
+                    {s.questions.filter((q) => q.type === "statements").length}{" "}
+                    two-statement ·{" "}
+                    <span className="star-count">★ {starCount} red-alert</span>
+                  </p>
+                  {s.cardNote && <p className="sheet-card__desc">{s.cardNote}</p>}
+                  <div className="btn-row">
+                    <button className="btn" onClick={() => onPick(s)}>
+                      {r ? "Take again" : "Start"}
+                    </button>
+                    {r && (
+                      <button
+                        className="btn btn--ghost"
+                        onClick={() => onReview(s)}
+                      >
+                        Review
+                      </button>
+                    )}
+                  </div>
+                  <div className="sheet-card__stat">
+                    {r ? (
+                      <>
+                        Last attempt: <b>{r.score}</b>/{r.total} ·{" "}
+                        {fmtTime(r.time)}
+                      </>
+                    ) : (
+                      "Not attempted yet"
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="mock-section" aria-label="Bank mains mock tests">
         <div className="month__band"><h2 className="month__name">Bank mains mock tests</h2><span className="month__stat">{mockSets.length} sets · 50 questions each</span></div>
         <p className="sheet-card__desc">May–September 2026 · Repeated topics, different angles. Practise the finding, publisher, institution and linked facts.</p>
@@ -162,7 +244,7 @@ function Home({ results, onPick, onReview }) {
         </div>
       </section>
       <p className="lede">
-        {totalQ} questions across {sheets.length} sheets. The same high-value
+        {totalQ} questions across {regularSheets.length} sheets. The same high-value
         facts return in <em>different wording</em> — forward, reversed, and as
         two-statement questions — so you learn the fact, not the sentence.
       </p>
@@ -185,13 +267,13 @@ function Home({ results, onPick, onReview }) {
         <div className="mix-card__actions">
           <button
             className="btn"
-            onClick={() => onPick(buildMix(sheets, 50))}
+            onClick={() => onPick(buildMix(regularSheets, 50))}
           >
             Start mixed drill
           </button>
           <button
             className="btn btn--star"
-            onClick={() => onPick(buildStarredMix(sheets))}
+            onClick={() => onPick(buildStarredMix(regularSheets))}
           >
             ★ Must-know drill ({starredQ})
           </button>

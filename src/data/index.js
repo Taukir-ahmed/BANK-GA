@@ -35,6 +35,7 @@ export function groupByMonth(list) {
 export function buildMix(list, count = 50) {
   const pool = [];
   for (const s of list) {
+    if (s.isSprint) continue;
     for (const q of s.questions) pool.push({ ...q, from: s.month });
   }
   for (let i = pool.length - 1; i > 0; i--) {
@@ -54,6 +55,7 @@ export function buildMix(list, count = 50) {
 export function buildStarredMix(list, count = Infinity) {
   const pool = [];
   for (const s of list) {
+    if (s.isSprint) continue;
     for (const q of s.questions) {
       if (q.mustKnow) pool.push({ ...q, from: s.month });
     }
