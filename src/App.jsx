@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { sheets, groupByMonth, buildMix, buildStarredMix } from "./data";
 import MockExam from "./MockExam";
 import { mockSets, ibpsClerkMocks } from "./data/mocks";
+import { gradeMock } from "./mock-scoring";
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 const STORE_KEY = "ca-drill-results";
@@ -64,7 +65,13 @@ export default function App() {
       {view.name === "home" && (
         <Home
           results={results}
-          onPick={(sheet) => setView({ name: sheet.isMock ? "mock" : "mode", sheet })}
+          onPick={(sheet) => {
+            if (sheet.isIbpsClerkMock) {
+              setView({ name: "drill", sheet, sourceSheet: sheet, mode: "practice" });
+            } else {
+              setView({ name: sheet.isMock ? "mock" : "mode", sheet });
+            }
+          }}
           onReview={(sheet) => setView({ name: "review", sheet })}
         />
       )}
@@ -120,12 +127,17 @@ export default function App() {
           sheet={view.sheet}
           result={results[view.sheet.id]}
           onBack={() => setView({ name: "home" })}
-          onRetake={() =>
-            setView({
-              name: view.sheet.isMock ? "mock" : "mode",
-              sheet: view.sourceSheet ?? view.sheet,
-            })
-          }
+          onRetake={() => {
+            const target = view.sourceSheet ?? view.sheet;
+            if (target.isIbpsClerkMock) {
+              setView({ name: "drill", sheet: target, sourceSheet: target, mode: "practice" });
+            } else {
+              setView({
+                name: view.sheet.isMock ? "mock" : "mode",
+                sheet: target,
+              });
+            }
+          }}
         />
       )}
     </div>
@@ -167,19 +179,18 @@ function Home({ results, onPick, onReview }) {
       {ibpsClerkMocks.length > 0 && (
         <section
           className="mock-section"
-          aria-label="IBPS Clerk Mains 2026 exam-level papers"
+          aria-label="IBPS Clerk Mains 2026 exam-level practice papers"
         >
           <div className="month__band">
-            <h2 className="month__name">IBPS Clerk Mains 2026 · 5 Exam-Level Papers</h2>
+            <h2 className="month__name">IBPS Clerk Mains 2026 · 5 Practice Papers</h2>
             <span className="month__stat">
-              {ibpsClerkMocks.filter((m) => results[m.id]).length}/{ibpsClerkMocks.length} done · 40 Qs · 50 marks · 20 mins
+              {ibpsClerkMocks.filter((m) => results[m.id]).length}/{ibpsClerkMocks.length} done · 40 Qs · 50 marks · Instant answers
             </span>
           </div>
           <p className="sheet-card__desc" style={{ marginBottom: 16 }}>
-            Exact IBPS Clerk Mains GA simulator: <b>30 × 1-mark</b> (+1 / −0.25) +{" "}
-            <b>10 × 2-mark</b> (+2 / −0.50) = <b>50 marks in 20 minutes</b> · Five options (A–E).
-            Strictly <b>August–December 2026</b> current affairs + core static banking &amp; IBPS
-            Clerk repeat traps (200 unique questions).
+            Exam-level 5-option practice sheets (<b>30 × 1-mark</b> + <b>10 × 2-mark</b> = <b>50 marks</b>)
+            with <b>instant answer &amp; explanation after every pick</b>. Strictly <b>Aug–Dec 14, 2026</b>{" "}
+            weighted to the real IBPS peak curve (<b>Nov &amp; Oct heaviest</b>) + static banking &amp; Clerk repeats.
           </p>
           <div className="sheet-grid">
             {ibpsClerkMocks.map((mock) => {
@@ -192,14 +203,13 @@ function Home({ results, onPick, onReview }) {
                   </div>
                   <h3 className="sheet-card__name">{mock.subtitle}</h3>
                   <p className="sheet-card__desc">
-                    {mock.questions.length} questions · {mock.timeLimitSeconds / 60} minutes ·{" "}
-                    30×1M + 10×2M
+                    {mock.questions.length} questions · 30×1M + 10×2M · Five options (A–E)
                     <br />
-                    Five options · 1/4th penalty · Answers after submission
+                    Practice mode — answer &amp; explanation shown immediately
                   </p>
                   <div className="btn-row">
                     <button className="btn" onClick={() => onPick(mock)}>
-                      {r ? "Retake" : "Start"} {mock.subtitle}
+                      {r ? "Practice again" : "Start practice"}
                     </button>
                     {r && (
                       <button
@@ -213,8 +223,8 @@ function Home({ results, onPick, onReview }) {
                   <div className="sheet-card__stat">
                     {r ? (
                       <>
-                        Last score: <b>{r.netScore}</b>/{r.maxMarks ?? maxM} ·{" "}
-                        {r.correct}/{mock.questions.length} right
+                        Last score: <b>{r.netScore ?? r.score}</b>/{r.maxMarks ?? maxM} ·{" "}
+                        {r.correct ?? r.score}/{mock.questions.length} right
                       </>
                     ) : (
                       "Not attempted yet"
@@ -507,10 +517,11 @@ function Drill({ sheet, mode, onFinish, onQuit }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (["1", "2", "3", "4"].includes(e.key)) {
-        setPicks((p) =>
-          p[i] !== undefined ? p : { ...p, [i]: Number(e.key) - 1 }
-        );
+      if (["1", "2", "3", "4", "5"].includes(e.key)) {
+        const choice = Number(e.key) - 1;
+        if (choice < sheet.questions[i].options.length) {
+          setPicks((p) => (p[i] !== undefined ? p : { ...p, [i]: choice }));
+        }
       } else if (e.key === "ArrowRight") {
         setI((v) => Math.min(v + 1, sheet.questions.length - 1));
       } else if (e.key === "ArrowLeft") {
@@ -519,7 +530,7 @@ function Drill({ sheet, mode, onFinish, onQuit }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [i, sheet.questions.length]);
+  }, [i, sheet.questions]);
 
   const q = sheet.questions[i];
   const picked = picks[i];
@@ -533,6 +544,11 @@ function Drill({ sheet, mode, onFinish, onQuit }) {
   }
 
   function submit() {
+    if (sheet.isIbpsClerkMock) {
+      const graded = gradeMock(sheet, picks, seconds, "submitted");
+      onFinish({ ...graded, mode });
+      return;
+    }
     const score = sheet.questions.reduce(
       (n, qq, idx) => n + (picks[idx] === qq.answer ? 1 : 0),
       0
@@ -555,9 +571,15 @@ function Drill({ sheet, mode, onFinish, onQuit }) {
             Q{String(i + 1).padStart(2, "0")} / {sheet.questions.length}
           </span>
           <div className="qcard__tags">
+            {q.marks && q.marks > 1 && (
+              <span className="mark-badge--two">2 Marks · +2 / −0.50</span>
+            )}
+            {sheet.isIbpsClerkMock && (q.marks ?? 1) === 1 && (
+              <span className="tag">1 Mark · +1 / −0.25</span>
+            )}
             {q.mustKnow && <span className="must-know">★ Must know</span>}
             <span className="tag">
-              {q.type === "statements" ? "Two statements" : "Single correct"}
+              {q.type === "statements" ? "Statements" : "Single correct"}
             </span>
           </div>
         </div>
@@ -655,6 +677,7 @@ function Drill({ sheet, mode, onFinish, onQuit }) {
             }
             if (idx === i) cls += " pip--here";
             if (qq.mustKnow) cls += " pip--star";
+            if ((qq.marks ?? 1) > 1) cls += " pip--two";
             return (
               <button
                 key={idx}
