@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import sheet from '../src/data/mocks/set1.js';
-import { mockSets } from '../src/data/mocks/index.js';
-import { gradeMock, remainingSeconds } from '../src/mock-scoring.js';
+import { mockSets, ibpsClerkMocks } from '../src/data/mocks/index.js';
+import { getMaxMarks, gradeMock, remainingSeconds } from '../src/mock-scoring.js';
 
 test('50 unique sourced questions, five distinct choices and valid answer keys', () => {
   assert.equal(sheet.questions.length, 50);
@@ -93,4 +93,72 @@ test('Sets 2-4 revisit 75 families from different angles across different sets',
     assert.notEqual(variants[0].q.angle,variants[1].q.angle);
     assert.notEqual(variants[0].q.q,variants[1].q.q);
   }
+});
+
+test('5 IBPS Clerk Mains papers match exact 40Q / 50M / 20-min pattern with balanced keys', () => {
+  assert.equal(ibpsClerkMocks.length, 5);
+  assert.equal(new Set(ibpsClerkMocks.map((s) => s.id)).size, 5);
+  const allIds = new Set();
+  const allStems = new Set();
+
+  for (const paper of ibpsClerkMocks) {
+    assert.equal(paper.isMock, true);
+    assert.equal(paper.questions.length, 40);
+    assert.equal(paper.timeLimitSeconds, 1200);
+    assert.equal(getMaxMarks(paper), 50);
+
+    const oneMark = paper.questions.filter((q) => (q.marks ?? 1) === 1).length;
+    const twoMark = paper.questions.filter((q) => (q.marks ?? 1) === 2).length;
+    assert.equal(oneMark, 30);
+    assert.equal(twoMark, 10);
+
+    const histogram = Array(5).fill(0);
+    for (const q of paper.questions) {
+      assert.ok(!allIds.has(q.id), `Duplicate ID: ${q.id}`);
+      allIds.add(q.id);
+      const norm = q.q.trim().toLowerCase();
+      assert.ok(!allStems.has(norm), `Duplicate stem in ${paper.id}: ${q.q.slice(0, 50)}`);
+      allStems.add(norm);
+      assert.equal(q.options.length, 5);
+      assert.equal(new Set(q.options.map((o) => o.trim().toLowerCase())).size, 5);
+      assert.ok(Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 5);
+      assert.ok(typeof q.note === 'string' && q.note.trim().length > 40);
+      histogram[q.answer]++;
+    }
+    assert.deepEqual(histogram, [8, 8, 8, 8, 8]);
+
+    const perfect = gradeMock(
+      paper,
+      Object.fromEntries(paper.questions.map((q, i) => [i, q.answer])),
+      900
+    );
+    assert.equal(perfect.netScore, 50);
+    assert.equal(perfect.maxMarks, 50);
+    assert.equal(perfect.correct, 40);
+  }
+
+  assert.equal(allIds.size, 200);
+  assert.equal(allStems.size, 200);
+});
+
+test('variable 1-mark and 2-mark scoring applies 1/4th penalty per question weight', () => {
+  const sample = {
+    negativeMark: 0.25,
+    negativeRatio: 0.25,
+    maxMarks: 6,
+    questions: [
+      { marks: 1, answer: 0, options: Array(5) },
+      { marks: 1, answer: 1, options: Array(5) },
+      { marks: 2, answer: 2, options: Array(5) },
+      { marks: 2, answer: 3, options: Array(5) },
+    ],
+  };
+  // Q0 right (+1), Q1 wrong (-0.25), Q2 right (+2), Q3 wrong (-0.50) => +3 - 0.75 = 2.25
+  const r = gradeMock(sample, { 0: 0, 1: 4, 2: 2, 3: 0 }, 300);
+  assert.equal(r.correct, 2);
+  assert.equal(r.wrong, 2);
+  assert.equal(r.positiveMarks, 3);
+  assert.equal(r.penaltyMarks, 0.75);
+  assert.equal(r.netScore, 2.25);
+  assert.equal(r.maxMarks, 6);
 });

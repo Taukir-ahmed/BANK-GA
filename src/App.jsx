@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { sheets, groupByMonth, buildMix, buildStarredMix } from "./data";
 import MockExam from "./MockExam";
-import { mockSets } from "./data/mocks";
+import { mockSets, ibpsClerkMocks } from "./data/mocks";
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 const STORE_KEY = "ca-drill-results";
@@ -26,8 +26,8 @@ function fmtTime(s) {
 }
 
 function sheetEyebrow(sheet) {
-  if (sheet.isMock) return "Bank mains · General / Financial Awareness";
   if (sheet.eyebrow) return sheet.eyebrow;
+  if (sheet.isMock) return "Bank mains · General / Financial Awareness";
   if (sheet.isMonthlyStatic) return `Monthly static · ${sheet.month}`;
   if (sheet.id === "mix") return "Cross-month";
   if (sheet.id === "starred") return "Every month";
@@ -164,6 +164,69 @@ function Home({ results, onPick, onReview }) {
 
   return (
     <>
+      {ibpsClerkMocks.length > 0 && (
+        <section
+          className="mock-section"
+          aria-label="IBPS Clerk Mains 2026 exam-level papers"
+        >
+          <div className="month__band">
+            <h2 className="month__name">IBPS Clerk Mains 2026 · 5 Exam-Level Papers</h2>
+            <span className="month__stat">
+              {ibpsClerkMocks.filter((m) => results[m.id]).length}/{ibpsClerkMocks.length} done · 40 Qs · 50 marks · 20 mins
+            </span>
+          </div>
+          <p className="sheet-card__desc" style={{ marginBottom: 16 }}>
+            Exact IBPS Clerk Mains GA simulator: <b>30 × 1-mark</b> (+1 / −0.25) +{" "}
+            <b>10 × 2-mark</b> (+2 / −0.50) = <b>50 marks in 20 minutes</b> · Five options (A–E).
+            Strictly <b>August–December 2026</b> current affairs + core static banking &amp; IBPS
+            Clerk repeat traps (200 unique questions).
+          </p>
+          <div className="sheet-grid">
+            {ibpsClerkMocks.map((mock) => {
+              const r = results[mock.id];
+              const maxM = mock.maxMarks ?? mock.questions.length;
+              return (
+                <div className="sheet-card ibps-mock-card" key={mock.id}>
+                  <div className="sheet-card__no">
+                    IBPS Clerk Mains · 40 Qs / {maxM} Marks
+                  </div>
+                  <h3 className="sheet-card__name">{mock.subtitle}</h3>
+                  <p className="sheet-card__desc">
+                    {mock.questions.length} questions · {mock.timeLimitSeconds / 60} minutes ·{" "}
+                    30×1M + 10×2M
+                    <br />
+                    Five options · 1/4th penalty · Answers after submission
+                  </p>
+                  <div className="btn-row">
+                    <button className="btn" onClick={() => onPick(mock)}>
+                      {r ? "Retake" : "Start"} {mock.subtitle}
+                    </button>
+                    {r && (
+                      <button
+                        className="btn btn--ghost"
+                        onClick={() => onReview(mock)}
+                      >
+                        Review
+                      </button>
+                    )}
+                  </div>
+                  <div className="sheet-card__stat">
+                    {r ? (
+                      <>
+                        Last score: <b>{r.netScore}</b>/{r.maxMarks ?? maxM} ·{" "}
+                        {r.correct}/{mock.questions.length} right
+                      </>
+                    ) : (
+                      "Not attempted yet"
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {sprintSheets.length > 0 && (
         <section
           className="sprint-section"
@@ -634,6 +697,14 @@ function Drill({ sheet, mode, onFinish, onQuit }) {
 function NewsContext({ question }) {
   const news = question.news;
   if (!news) return null;
+  if (typeof news === "string") {
+    return (
+      <div className="news-context">
+        <span className="note__label">Exam link</span>
+        <p>{news}</p>
+      </div>
+    );
+  }
   return (
     <div className="news-context">
       <span className="note__label">Why this question · {news.month}</span>
@@ -683,7 +754,12 @@ function Review({ sheet, result, onBack, onRetake }) {
   }
 
   const displayScore = result.netScore ?? result.score;
-  const pct = Math.round((displayScore / result.total) * 100);
+  const maxTotal = sheet.isMock ? (result.maxMarks ?? result.total) : result.total;
+  const pct = Math.round((displayScore / maxTotal) * 100);
+  const penaltyDisplay =
+    result.penaltyMarks !== undefined
+      ? result.penaltyMarks
+      : result.wrong * sheet.negativeMark;
 
   return (
     <>
@@ -693,12 +769,21 @@ function Review({ sheet, result, onBack, onRetake }) {
         </div>
         <div className="score__figure">
           {displayScore}
-          <span>/{result.total}</span>
+          <span>/{maxTotal}</span>
         </div>
         <div className="score__line">
           {pct}% · {fmtTime(result.time)} · {result.mode} mode
         </div>
-        {sheet.isMock && <p className="mock-result-detail">{result.correct} correct · {result.wrong} wrong · {result.unattempted} unattempted<br />Penalty: {(result.wrong * sheet.negativeMark).toFixed(2)} marks{result.reason === 'time-expired' ? ' · Time expired — automatically submitted' : ''}</p>}
+        {sheet.isMock && (
+          <p className="mock-result-detail">
+            {result.correct} correct · {result.wrong} wrong · {result.unattempted} unattempted
+            <br />
+            Penalty: {Number(penaltyDisplay).toFixed(2)} marks
+            {result.reason === "time-expired"
+              ? " · Time expired — automatically submitted"
+              : ""}
+          </p>
+        )}
         <div className="btn-row" style={{ marginTop: 20 }}>
           <button className="btn" onClick={onRetake}>
             Take again
@@ -740,6 +825,7 @@ function Review({ sheet, result, onBack, onRetake }) {
           >
             <div className="sheet-card__no">
               Q{String(idx + 1).padStart(2, "0")}
+              {q.marks && q.marks > 1 ? ` · ${q.marks} Marks` : ""}
               {q.from ? ` · ${q.from}` : ""}
               {q.mustKnow ? " · ★ Must know" : ""}
             </div>

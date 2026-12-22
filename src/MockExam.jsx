@@ -1,25 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
-import { gradeMock, remainingSeconds } from './mock-scoring';
+import { getMaxMarks, gradeMock, remainingSeconds } from './mock-scoring';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
 export default function MockExam({ sheet, onFinish, onBack }) {
   const [started, setStarted] = useState(false);
+  const maxMarks = getMaxMarks(sheet);
+  const hasVariableMarks = sheet.questions.some((q) => (q.marks ?? 1) !== 1);
+  const twoMarkCount = sheet.questions.filter((q) => (q.marks ?? 1) === 2).length;
+  const oneMarkCount = sheet.questions.length - twoMarkCount;
+
   if (!started) return (
     <section className="modal mock-intro">
-      <div className="sheet-card__no">Bank mains · General / Financial Awareness</div>
+      <div className="sheet-card__no">{sheet.eyebrow ?? 'Bank mains · General / Financial Awareness'}</div>
       <h2>{sheet.subtitle}</h2>
-      <p>50 questions · 35 minutes · 50 marks</p>
-      <p>Mixed current affairs from your May–September 2026 PDFs, for SBI Clerk, IBPS Clerk and RRB PO mains preparation.</p>
+      <p>{sheet.questions.length} questions · {sheet.timeLimitSeconds / 60} minutes · {maxMarks} marks</p>
+      <p>{sheet.introDesc ?? 'Mixed current affairs from your May–September 2026 PDFs, for SBI Clerk, IBPS Clerk and RRB PO mains preparation.'}</p>
       <ul>
-        <li>Five options per question. Select one answer.</li>
-        <li>+1 for a correct answer, −0.25 for a wrong answer, 0 for a blank.</li>
+        <li>Five options (A–E) per question. Select one answer.</li>
+        <li>
+          {hasVariableMarks
+            ? `Q1–Q${oneMarkCount}: +1 / −0.25 each · Q${oneMarkCount + 1}–Q${sheet.questions.length}: +2 / −0.50 each (1/4th penalty) · 0 for a blank.`
+            : '+1 for a correct answer, −0.25 for a wrong answer, 0 for a blank.'}
+        </li>
         <li>You can change answers, clear responses, skip, and mark for review.</li>
         <li>Answered questions marked for review are still scored.</li>
         <li>The test submits automatically at 00:00. Answers and explanations appear after submission.</li>
       </ul>
-      <p className="mock-caption">This set uses the SBI Clerk GA section length. IBPS Clerk and RRB PO have different section lengths and timings. Questions follow your supplied PDFs; this is an original practice set, not an official paper.</p>
+      <p className="mock-caption">
+        {sheet.caption ?? 'This set uses the SBI Clerk GA section length. IBPS Clerk and RRB PO have different section lengths and timings. Questions follow your supplied PDFs; this is an original practice set, not an official paper.'}
+      </p>
       <p className="mock-caption">Keyboard: 1–5 select an option; arrow keys change questions. Keep this page open during your attempt.</p>
       <div className="btn-row">
         <button className="btn" onClick={() => setStarted(true)}>Begin {sheet.subtitle}</button>
@@ -43,6 +54,9 @@ function MockRun({ sheet, onFinish, onBack }) {
   const onFinishRef = useRef(onFinish);
   useEffect(() => { onFinishRef.current = onFinish; }, [onFinish]);
   const q = sheet.questions[index];
+  const qMarks = q.marks ?? 1;
+  const negRatio = sheet.negativeRatio ?? sheet.negativeMark ?? 0.25;
+  const qPenalty = (qMarks * negRatio).toFixed(2);
 
   function updatePicks(next) {
     latestPicks.current = next;
@@ -106,12 +120,17 @@ function MockRun({ sheet, onFinish, onBack }) {
   return (
     <>
       <div className="mock-bar">
-        <div><b>{sheet.subtitle}</b><span>General / Financial Awareness</span></div>
+        <div><b>{sheet.subtitle}</b><span>{sheet.barLabel ?? 'General / Financial Awareness'}</span></div>
         <strong role="timer" className={remaining <= 60 ? 'mock-time mock-time--low' : 'mock-time'}>Time left {clock(remaining)}</strong>
       </div>
       <div className="drill">
         <div className="qcard">
-          <div className="qcard__head"><span>Question {index + 1} of {sheet.questions.length}</span><span>+1 / −0.25</span></div>
+          <div className="qcard__head">
+            <span>Question {index + 1} of {sheet.questions.length}</span>
+            <span className={qMarks > 1 ? 'mark-badge mark-badge--two' : undefined}>
+              {qMarks > 1 ? `2 Marks · +${qMarks} / −${qPenalty}` : `+${qMarks} / −${qPenalty}`}
+            </span>
+          </div>
           <div className="qcard__body">
             <p className="qtext">{q.q}</p>
             <div className="opts" role="group" aria-label={`Options for question ${index+1}`}>
@@ -132,12 +151,25 @@ function MockRun({ sheet, onFinish, onBack }) {
         <aside className="rail">
           <div className="rail__label">Question palette</div>
           <div className="rail__grid">
-            {sheet.questions.map((_, i) => <button key={i} aria-label={`Question ${i+1}, ${picks[i] !== undefined ? 'answered' : visited[i] ? 'not answered' : 'not visited'}${flagged[i] ? ', marked for review' : ''}`} aria-current={index===i ? 'step' : undefined} className={`pip${visited[i] ? ' pip--visited' : ''}${picks[i] !== undefined ? ' pip--done' : ''}${flagged[i] ? ' pip--flagged' : ''}${index===i ? ' pip--here' : ''}`} onClick={() => go(i)}>{i+1}{flagged[i] && <span className="mock-flag" aria-hidden="true">●</span>}</button>)}
+            {sheet.questions.map((qq, i) => {
+              const isTwo = (qq.marks ?? 1) > 1;
+              return (
+                <button
+                  key={i}
+                  aria-label={`Question ${i+1}${isTwo ? ' (2 marks)' : ''}, ${picks[i] !== undefined ? 'answered' : visited[i] ? 'not answered' : 'not visited'}${flagged[i] ? ', marked for review' : ''}`}
+                  aria-current={index===i ? 'step' : undefined}
+                  className={`pip${visited[i] ? ' pip--visited' : ''}${picks[i] !== undefined ? ' pip--done' : ''}${flagged[i] ? ' pip--flagged' : ''}${index===i ? ' pip--here' : ''}${isTwo ? ' pip--two' : ''}`}
+                  onClick={() => go(i)}
+                >
+                  {i+1}{flagged[i] && <span className="mock-flag" aria-hidden="true">●</span>}
+                </button>
+              );
+            })}
           </div>
           <div className="rail__foot">
             <span>Answered {answered} · Blank {sheet.questions.length-answered}</span>
             <span>Marked for review {marked}</span>
-            <span className="mock-caption">Filled = answered · Dot = review · Outline = current</span>
+            <span className="mock-caption">Filled = answered · Dot = review · Outline = current{sheet.questions.some(qq => (qq.marks ?? 1) > 1) ? ' · Gold border = 2 marks' : ''}</span>
             <button className="btn btn--small" onClick={() => setDialog('submit')}>Submit test</button>
             <button className="btn btn--ghost btn--small" onClick={() => setDialog('leave')}>Leave test</button>
           </div>
