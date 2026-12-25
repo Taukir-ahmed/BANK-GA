@@ -1,11 +1,21 @@
 import { useState, useEffect, useMemo } from "react";
 import { sheets, groupByMonth, buildMix, buildStarredMix } from "./data";
 import MockExam from "./MockExam";
+import VoiceExplain from "./VoiceExplain";
 import { mockSets, ibpsClerkMocks } from "./data/mocks";
 import { gradeMock } from "./mock-scoring";
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 const STORE_KEY = "ca-drill-results";
+const VOICE_LANG_KEY = "ca-drill-voice-lang";
+
+function loadVoiceLang() {
+  try {
+    return localStorage.getItem(VOICE_LANG_KEY) === "hinglish" ? "hinglish" : "en";
+  } catch {
+    return "en";
+  }
+}
 
 function loadResults() {
   try {
@@ -52,6 +62,16 @@ function onlyStarred(sheet) {
 export default function App() {
   const [view, setView] = useState({ name: "home" });
   const [results, setResults] = useState(loadResults);
+  const [voiceLang, setVoiceLang] = useState(loadVoiceLang);
+
+  function handleVoiceLangChange(next) {
+    setVoiceLang(next);
+    try {
+      localStorage.setItem(VOICE_LANG_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   return (
     <div className="shell">
@@ -109,6 +129,8 @@ export default function App() {
         <Drill
           sheet={view.sheet}
           mode={view.mode}
+          voiceLang={voiceLang}
+          onVoiceLangChange={handleVoiceLangChange}
           onFinish={(payload) => {
             saveResult(view.sheet.id, payload);
             setResults(loadResults());
@@ -126,6 +148,8 @@ export default function App() {
         <Review
           sheet={view.sheet}
           result={results[view.sheet.id]}
+          voiceLang={voiceLang}
+          onVoiceLangChange={handleVoiceLangChange}
           onBack={() => setView({ name: "home" })}
           onRetake={() => {
             const target = view.sourceSheet ?? view.sheet;
@@ -505,7 +529,7 @@ function ModePicker({ sheet, onStart, onBack }) {
 
 /* ---------------- drill ---------------- */
 
-function Drill({ sheet, mode, onFinish, onQuit }) {
+function Drill({ sheet, mode, voiceLang, onVoiceLangChange, onFinish, onQuit }) {
   const [i, setI] = useState(0);
   const [picks, setPicks] = useState({});
   const [seconds, setSeconds] = useState(0);
@@ -618,6 +642,15 @@ function Drill({ sheet, mode, onFinish, onQuit }) {
               {q.note}
               <NewsContext question={q} />
             </div>
+          )}
+
+          {mode === "practice" && (
+            <VoiceExplain
+              key={`${sheet.id}-${i}-${voiceLang}`}
+              question={q}
+              lang={voiceLang}
+              onLangChange={onVoiceLangChange}
+            />
           )}
         </div>
 
@@ -751,7 +784,7 @@ function NewsContext({ question }) {
   );
 }
 
-function Review({ sheet, result, onBack, onRetake }) {
+function Review({ sheet, result, voiceLang, onVoiceLangChange, onBack, onRetake }) {
   const [filter, setFilter] = useState("wrong");
 
   const rows = useMemo(() => {
@@ -871,6 +904,12 @@ function Review({ sheet, result, onBack, onRetake }) {
               {q.note}
               <NewsContext question={q} />
             </div>
+            <VoiceExplain
+              key={`${sheet.id}-review-${idx}-${voiceLang}`}
+              question={q}
+              lang={voiceLang}
+              onLangChange={onVoiceLangChange}
+            />
           </div>
         );
       })}
