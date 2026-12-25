@@ -1,46 +1,11 @@
 import { useState, useEffect, useMemo } from "react";
 import { sheets, groupByMonth, buildMix, buildStarredMix } from "./data";
 import MockExam from "./MockExam";
-import VoiceExplain from "./VoiceExplain";
 import { mockSets, ibpsClerkMocks } from "./data/mocks";
-import { getLocalVoiceNote, IBPS_EASY_VOICE } from "./data/mocks/ibpsEasyVoice";
 import { gradeMock } from "./mock-scoring";
-
-function buildIbpsEasySheet() {
-  const questions = [];
-  for (const paper of ibpsClerkMocks) {
-    paper.questions.forEach((q, idx) => {
-      const voiceNote = getLocalVoiceNote(paper.id, idx);
-      if (voiceNote) {
-        questions.push({
-          ...q,
-          from: paper.subtitle,
-          voiceNote,
-        });
-      }
-    });
-  }
-  return {
-    id: "ibps-clerk-easy-voice",
-    eyebrow: "IBPS Clerk Mains 2026 · Easy Recall",
-    title: "Easy Recall Voice Drill",
-    subtitle: "Simple Text-Based Qs (All 5 Papers)",
-    isIbpsClerkMock: false,
-    questions,
-  };
-}
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 const STORE_KEY = "ca-drill-results";
-const VOICE_LANG_KEY = "ca-drill-voice-lang";
-
-function loadVoiceLang() {
-  try {
-    return localStorage.getItem(VOICE_LANG_KEY) === "hinglish" ? "hinglish" : "en";
-  } catch {
-    return "en";
-  }
-}
 
 function loadResults() {
   try {
@@ -87,16 +52,6 @@ function onlyStarred(sheet) {
 export default function App() {
   const [view, setView] = useState({ name: "home" });
   const [results, setResults] = useState(loadResults);
-  const [voiceLang, setVoiceLang] = useState(loadVoiceLang);
-
-  function handleVoiceLangChange(next) {
-    setVoiceLang(next);
-    try {
-      localStorage.setItem(VOICE_LANG_KEY, next);
-    } catch {
-      // ignore storage errors
-    }
-  }
 
   return (
     <div className="shell">
@@ -111,7 +66,7 @@ export default function App() {
         <Home
           results={results}
           onPick={(sheet) => {
-            if (sheet.isIbpsClerkMock || sheet.id === "ibps-clerk-easy-voice") {
+            if (sheet.isIbpsClerkMock) {
               setView({ name: "drill", sheet, sourceSheet: sheet, mode: "practice" });
             } else {
               setView({ name: sheet.isMock ? "mock" : "mode", sheet });
@@ -154,8 +109,6 @@ export default function App() {
         <Drill
           sheet={view.sheet}
           mode={view.mode}
-          voiceLang={voiceLang}
-          onVoiceLangChange={handleVoiceLangChange}
           onFinish={(payload) => {
             saveResult(view.sheet.id, payload);
             setResults(loadResults());
@@ -173,12 +126,10 @@ export default function App() {
         <Review
           sheet={view.sheet}
           result={results[view.sheet.id]}
-          voiceLang={voiceLang}
-          onVoiceLangChange={handleVoiceLangChange}
           onBack={() => setView({ name: "home" })}
           onRetake={() => {
             const target = view.sourceSheet ?? view.sheet;
-            if (target.isIbpsClerkMock || target.id === "ibps-clerk-easy-voice") {
+            if (target.isIbpsClerkMock) {
               setView({ name: "drill", sheet: target, sourceSheet: target, mode: "practice" });
             } else {
               setView({
@@ -241,25 +192,6 @@ function Home({ results, onPick, onReview }) {
             with <b>instant answer &amp; explanation after every pick</b>. Strictly <b>Aug–Dec 14, 2026</b>{" "}
             weighted to the real IBPS peak curve (<b>Nov &amp; Oct heaviest</b>) + static banking &amp; Clerk repeats.
           </p>
-          <div className="mix-card" style={{ marginBottom: 18 }}>
-            <div>
-              <div className="sheet-card__no">Local Voice · Zero API · Instant</div>
-              <h3 className="sheet-card__name">Easy Recall Voice Drill (All 5 Papers)</h3>
-              <p className="sheet-card__desc">
-                Only the <b>{Object.keys(IBPS_EASY_VOICE).length} simple, text-based rememberable questions</b> from
-                the 5 IBPS papers — skips percentages, rupee figures, dates, ranks &amp; complex statements.
-                Every question has an instant <b>English / Hinglish local voice</b> memory explanation.
-              </p>
-            </div>
-            <div className="mix-card__actions">
-              <button
-                className="btn"
-                onClick={() => onPick(buildIbpsEasySheet())}
-              >
-                ▶ Start Easy Voice Drill ({Object.keys(IBPS_EASY_VOICE).length})
-              </button>
-            </div>
-          </div>
           <div className="sheet-grid">
             {ibpsClerkMocks.map((mock) => {
               const r = results[mock.id];
@@ -573,7 +505,7 @@ function ModePicker({ sheet, onStart, onBack }) {
 
 /* ---------------- drill ---------------- */
 
-function Drill({ sheet, mode, voiceLang, onVoiceLangChange, onFinish, onQuit }) {
+function Drill({ sheet, mode, onFinish, onQuit }) {
   const [i, setI] = useState(0);
   const [picks, setPicks] = useState({});
   const [seconds, setSeconds] = useState(0);
@@ -686,15 +618,6 @@ function Drill({ sheet, mode, voiceLang, onVoiceLangChange, onFinish, onQuit }) 
               {q.note}
               <NewsContext question={q} />
             </div>
-          )}
-
-          {mode === "practice" && (q.voiceNote || getLocalVoiceNote(sheet.id, i)) && (
-            <VoiceExplain
-              key={`${sheet.id}-${i}-${voiceLang}`}
-              localNote={q.voiceNote || getLocalVoiceNote(sheet.id, i)}
-              lang={voiceLang}
-              onLangChange={onVoiceLangChange}
-            />
           )}
         </div>
 
@@ -828,7 +751,7 @@ function NewsContext({ question }) {
   );
 }
 
-function Review({ sheet, result, voiceLang, onVoiceLangChange, onBack, onRetake }) {
+function Review({ sheet, result, onBack, onRetake }) {
   const [filter, setFilter] = useState("wrong");
 
   const rows = useMemo(() => {
@@ -948,14 +871,6 @@ function Review({ sheet, result, voiceLang, onVoiceLangChange, onBack, onRetake 
               {q.note}
               <NewsContext question={q} />
             </div>
-            {(q.voiceNote || getLocalVoiceNote(sheet.id, idx)) && (
-              <VoiceExplain
-                key={`${sheet.id}-review-${idx}-${voiceLang}`}
-                localNote={q.voiceNote || getLocalVoiceNote(sheet.id, idx)}
-                lang={voiceLang}
-                onLangChange={onVoiceLangChange}
-              />
-            )}
           </div>
         );
       })}
