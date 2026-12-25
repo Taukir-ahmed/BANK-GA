@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 
-const clientCache = new Map();
 let activeStopper = null;
 
 function stopAnyPlayback() {
@@ -13,189 +12,109 @@ function stopAnyPlayback() {
   }
 }
 
-function base64ToObjectUrl(base64, mimeType) {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+function pickBestVoice(lang) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return null;
   }
-  const blob = new Blob([bytes], { type: mimeType || "audio/wav" });
-  return URL.createObjectURL(blob);
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+
+  const preferred =
+    lang === "hinglish"
+      ? [
+          (v) => /en[-_]IN/i.test(v.lang) && /natural|google|neerja|prabhat|rishi/i.test(v.name),
+          (v) => /en[-_]IN/i.test(v.lang),
+          (v) => /hi[-_]IN/i.test(v.lang),
+          (v) => /^en/i.test(v.lang),
+        ]
+      : [
+          (v) => /en[-_]IN/i.test(v.lang) && /natural|google|neerja|prabhat|rishi/i.test(v.name),
+          (v) => /en[-_](GB|US)/i.test(v.lang) && /natural|google/i.test(v.name),
+          (v) => /en[-_]IN/i.test(v.lang),
+          (v) => /^en/i.test(v.lang),
+        ];
+
+  for (const matcher of preferred) {
+    const found = voices.find(matcher);
+    if (found) return found;
+  }
+  return voices[0];
 }
 
 const SPEEDS = [1, 1.25, 1.5];
 
-export default function VoiceExplain({ question, lang, onLangChange }) {
-  const cacheKey = `${lang}::${question.q}::${question.answer}`;
-  const cached = clientCache.get(cacheKey);
-
-  const [loading, setLoading] = useState(false);
+export default function VoiceExplain({ localNote, lang, onLangChange }) {
   const [playing, setPlaying] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [error, setError] = useState("");
-  const [data, setData] = useState(cached || null);
   const [speedIdx, setSpeedIdx] = useState(0);
 
-  const audioRef = useRef(null);
-  const abortRef = useRef(null);
-
   const speed = SPEEDS[speedIdx];
+  const script = localNote ? (localNote[lang] || localNote.en || "") : "";
 
-  // Cleanup audio & in-flight requests on unmount (keyed by question+lang)
   useEffect(() => {
     return () => {
       stopAnyPlayback();
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-      if (abortRef.current) {
-        abortRef.current.abort();
-        abortRef.current = null;
-      }
     };
   }, []);
 
-  // Apply playback rate live if user changes speed while playing
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.playbackRate = speed;
-    }
-  }, [speed]);
+  if (!script) return null;
 
-  function playResult(entry) {
+  function speakText(rateOverride) {
     stopAnyPlayback();
+    setError("");
+    setOpened(true);
 
-    if (entry.audioUrl) {
-      const audio = new Audio(entry.audioUrl);
-      audio.playbackRate = speed;
-      audioRef.current = audio;
-
-      const stop = () => {
-        audio.pause();
-        audio.currentTime = 0;
-        if (audioRef.current === audio) audioRef.current = null;
-        setPlaying(false);
-      };
-      activeStopper = stop;
-
-      audio.onended = () => {
-        if (activeStopper === stop) activeStopper = null;
-        if (audioRef.current === audio) audioRef.current = null;
-        setPlaying(false);
-      };
-      audio.onerror = () => {
-        if (activeStopper === stop) activeStopper = null;
-        setPlaying(false);
-        setError("Could not play audio.");
-      };
-
-      setPlaying(true);
-      audio.play().catch((err) => {
-        setPlaying(false);
-        setError(err?.message || "Playback blocked by browser.");
-      });
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setError("Your browser does not support local speech synthesis.");
       return;
     }
 
-    // Fallback to browser SpeechSynthesis if Gemini TTS was unavailable
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      const utter = new SpeechSynthesisUtterance(entry.script);
-      utter.rate = speed;
-      utter.lang = lang === "hinglish" ? "en-IN" : "en-IN";
-
-      const stop = () => {
-        window.speechSynthesis.cancel();
-        setPlaying(false);
-      };
-      activeStopper = stop;
-
-      utter.onend = () => {
-        if (activeStopper === stop) activeStopper = null;
-        setPlaying(false);
-      };
-      utter.onerror = () => {
-        if (activeStopper === stop) activeStopper = null;
-        setPlaying(false);
-      };
-
-      setPlaying(true);
-      window.speechSynthesis.speak(utter);
+    const utter = new SpeechSynthesisUtterance(script);
+    const voice = pickBestVoice(lang);
+    if (voice) {
+      utter.voice = voice;
+      utter.lang = voice.lang;
+    } else {
+      utter.lang = "en-IN";
     }
+    utter.rate = rateOverride ?? speed;
+
+    const stop = () => {
+      window.speechSynthesis.cancel();
+      setPlaying(false);
+    };
+    activeStopper = stop;
+
+    utter.onend = () => {
+      if (activeStopper === stop) activeStopper = null;
+      setPlaying(false);
+    };
+    utter.onerror = (e) => {
+      if (activeStopper === stop) activeStopper = null;
+      setPlaying(false);
+      if (e?.error && e.error !== "canceled" && e.error !== "interrupted") {
+        setError("Could not play local voice on this device.");
+      }
+    };
+
+    setPlaying(true);
+    window.speechSynthesis.speak(utter);
   }
 
-  async function handleTrigger() {
+  function handleTrigger() {
     if (playing) {
       stopAnyPlayback();
       return;
     }
+    speakText();
+  }
 
-    const existing = clientCache.get(cacheKey);
-    if (existing) {
-      setData(existing);
-      playResult(existing);
-      return;
-    }
-
-    stopAnyPlayback();
-    setLoading(true);
-    setError("");
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      const res = await fetch("/api/explain-voice", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          question: question.q,
-          options: question.options,
-          answerIndex: question.answer,
-          note: question.note || "",
-          news: question.news || null,
-          mustKnow: Boolean(question.mustKnow),
-          lang,
-        }),
-      });
-
-      const rawText = await res.text();
-      let json = null;
-      try {
-        json = rawText ? JSON.parse(rawText) : null;
-      } catch {
-        throw new Error(
-          res.status === 404
-            ? "Voice API route (/api/explain-voice) not found on this host."
-            : `Server returned non-JSON response (${res.status}): ${rawText.slice(0, 120)}`
-        );
-      }
-
-      if (!res.ok) {
-        throw new Error(json?.error || `Request failed (${res.status})`);
-      }
-
-      const audioUrl = json.audioBase64
-        ? base64ToObjectUrl(json.audioBase64, json.audioMimeType)
-        : null;
-
-      const entry = {
-        script: json.script,
-        audioUrl,
-        ttsFallback: Boolean(json.ttsFallback),
-      };
-
-      if (audioUrl) {
-        clientCache.set(cacheKey, entry);
-      }
-
-      setData(entry);
-      setLoading(false);
-      playResult(entry);
-    } catch (err) {
-      if (err?.name === "AbortError") return;
-      setLoading(false);
-      setError(err?.message || "Something went wrong.");
+  function handleSpeedCycle() {
+    const nextIdx = (speedIdx + 1) % SPEEDS.length;
+    setSpeedIdx(nextIdx);
+    if (playing) {
+      speakText(SPEEDS[nextIdx]);
     }
   }
 
@@ -206,15 +125,12 @@ export default function VoiceExplain({ question, lang, onLangChange }) {
           type="button"
           className={`voice-btn${playing ? " voice-btn--playing" : ""}`}
           onClick={handleTrigger}
-          disabled={loading}
         >
-          {loading
-            ? "Preparing voice…"
-            : playing
-              ? "■ Stop voice"
-              : data
-                ? "▶ Replay explanation"
-                : "▶ Explain simply (Voice)"}
+          {playing
+            ? "■ Stop voice"
+            : opened
+              ? "▶ Replay (Local Voice)"
+              : "▶ Explain simply (Local Voice)"}
         </button>
 
         <div className="voice-controls">
@@ -223,7 +139,6 @@ export default function VoiceExplain({ question, lang, onLangChange }) {
               type="button"
               className={`voice-lang__opt${lang === "en" ? " voice-lang__opt--on" : ""}`}
               onClick={() => onLangChange("en")}
-              disabled={loading}
             >
               English
             </button>
@@ -231,34 +146,30 @@ export default function VoiceExplain({ question, lang, onLangChange }) {
               type="button"
               className={`voice-lang__opt${lang === "hinglish" ? " voice-lang__opt--on" : ""}`}
               onClick={() => onLangChange("hinglish")}
-              disabled={loading}
             >
               Hinglish
             </button>
           </div>
 
-          {data && (
-            <button
-              type="button"
-              className="voice-speed"
-              onClick={() => setSpeedIdx((idx) => (idx + 1) % SPEEDS.length)}
-              title="Change playback speed"
-            >
-              {speed}×
-            </button>
-          )}
+          <button
+            type="button"
+            className="voice-speed"
+            onClick={handleSpeedCycle}
+            title="Change playback speed"
+          >
+            {speed}×
+          </button>
         </div>
       </div>
 
       {error && <p className="voice-error">{error}</p>}
 
-      {data && (
+      {opened && (
         <div className="voice-script">
           <span className="voice-script__label">
-            Simple memory explanation
-            {data.ttsFallback ? " · browser voice fallback" : " · Gemini voice"}
+            Easy memory explanation · local voice
           </span>
-          <p>{data.script}</p>
+          <p>{script}</p>
         </div>
       )}
     </div>
