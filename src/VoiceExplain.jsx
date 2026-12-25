@@ -159,7 +159,18 @@ export default function VoiceExplain({ question, lang, onLangChange }) {
         }),
       });
 
-      const json = await res.json();
+      const rawText = await res.text();
+      let json = null;
+      try {
+        json = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        throw new Error(
+          res.status === 404
+            ? "Voice API route (/api/explain-voice) not found on this host."
+            : `Server returned non-JSON response (${res.status}): ${rawText.slice(0, 120)}`
+        );
+      }
+
       if (!res.ok) {
         throw new Error(json?.error || `Request failed (${res.status})`);
       }
